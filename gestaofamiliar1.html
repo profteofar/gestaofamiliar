@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafio: Gestão do Orçamento Familiar</title>
+    
+    <!-- Tailwind CSS para design rápido e responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Ícones -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Fonte Google -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .slide-in { animation: slideIn 0.5s ease-out forwards; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        /* Personalização do Range Slider */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #2563EB;
+            cursor: pointer;
+            margin-top: -8px; 
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #CBD5E1;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-blue-600 text-white p-4 shadow-lg">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold"><i class="fas fa-wallet mr-2"></i>Gestão Orçamental</h1>
+            <div class="text-sm bg-blue-700 px-3 py-1 rounded-full">
+                <i class="fas fa-users mr-1"></i> Equipa Família
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main id="app" class="flex-grow p-4 max-w-4xl mx-auto w-full">
+        <!-- O conteúdo será injetado aqui pelo JavaScript -->
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-gray-400 p-4 text-center text-xs mt-auto">
+        <p>Baseado na Atividade de Literacia Financeira - Cidadania</p>
+    </footer>
+
+    <!-- Templates de Dados e Lógica -->
+    <script>
+        // --- DADOS INICIAIS (Baseados no PDF) ---
+        const gameState = {
+            step: 0, // 0: Intro, 1: Budget View, 2: Challenge, 3: Adjustment, 4: Result
+            income: 2500,
+            originalExpenses: [
+                { id: 'rent', name: 'Renda / Habitação', value: 850, type: 'fixa', icon: 'fa-home', locked: true },
+                { id: 'utils', name: 'Contas (Água, Luz, Net)', value: 200, type: 'fixa', icon: 'fa-bolt', locked: true },
+                { id: 'school', name: 'Educação / Escola', value: 80, type: 'fixa', icon: 'fa-graduation-cap', locked: true },
+                { id: 'insurance', name: 'Seguros', value: 70, type: 'fixa', icon: 'fa-shield-alt', locked: true },
+                { id: 'food', name: 'Alimentação', value: 450, type: 'variavel', icon: 'fa-shopping-cart', locked: false },
+                { id: 'transport', name: 'Transporte', value: 150, type: 'variavel', icon: 'fa-bus', locked: false },
+                { id: 'leisure', name: 'Lazer / Restaurantes', value: 120, type: 'variavel', icon: 'fa-film', locked: false },
+                { id: 'clothes', name: 'Outras (Vestuário)', value: 100, type: 'variavel', icon: 'fa-tshirt', locked: false },
+                { id: 'savings', name: 'Poupança (Objetivo)', value: 250, type: 'poupanca', icon: 'fa-piggy-bank', locked: false }
+            ],
+            currentExpenses: [], // Será uma cópia profunda para modificação
+            activeChallenge: null,
+            challenges: [
+                {
+                    id: 'A',
+                    title: 'Subida de Preços!',
+                    desc: 'A inflação disparou. O custo da Alimentação e do Transporte subiu 20%.',
+                    icon: 'fa-arrow-trend-up',
+                    apply: (data) => {
+                        const food = data.find(e => e.id === 'food');
+                        const transport = data.find(e => e.id === 'transport');
+                        food.min = food.value; // O novo mínimo é o valor inflacionado (teoricamente, mas no jogo permitimos cortar qualidade)
+                        food.value = food.value * 1.2; 
+                        transport.value = transport.value * 1.2;
+                        return `Aumento total de despesas: ${((food.value/1.2)*0.2 + (transport.value/1.2)*0.2).toFixed(2)}€`;
+                    }
+                },
+                {
+                    id: 'B',
+                    title: 'Imprevisto Médico!',
+                    desc: 'Alguém partiu um dente! Despesa extra de 400€ não coberta pelo seguro.',
+                    icon: 'fa-user-nurse',
+                    apply: (data) => {
+                        data.push({ 
+                            id: 'medical', 
+                            name: 'Médico (Imprevisto)', 
+                            value: 400, 
+                            type: 'fixa', 
+                            icon: 'fa-briefcase-medical', 
+                            locked: true 
+                        });
+                        return "Nova despesa fixa adicionada: 400€";
+                    }
+                },
+                {
+                    id: 'C',
+                    title: 'Corte no Rendimento!',
+                    desc: 'Um dos membros da família teve um corte no salário de 400€ este mês.',
+                    icon: 'fa-money-bill-wave-alt',
+                    apply: (data, state) => {
+                        state.income -= 400;
+                        return "Rendimento mensal reduzido para " + state.income + "€";
+                    }
+                }
+            ]
+        };
+
+        // --- FUNÇÕES DE UTILIDADE ---
+        function formatMoney(val) {
+            return val.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+        }
+
+        function deepCopy(obj) {
+            return JSON.parse(JSON.stringify(obj));
+        }
+
+        function calculateTotalExpenses(expensesList) {
+            return expensesList.reduce((acc, curr) => acc + curr.value, 0);
+        }
+
+        // --- LÓGICA DE RENDERIZAÇÃO ---
+        const app = document.getElementById('app');
+
+        function render() {
+            app.innerHTML = ''; // Limpar
+            
+            if (gameState.step === 0) renderIntro();
+            else if (gameState.step === 1) renderBudgetAnalysis();
+            else if (gameState.step === 2) renderChallengeReveal();
+            else if (gameState.step === 3) renderAdjustment();
+            else if (gameState.step === 4) renderResult();
+        }
+
+        // TELA 1: INTRODUÇÃO
+        function renderIntro() {
+            app.innerHTML = `
+                <div class="text-center slide-in space-y-6 py-10">
+                    <div class="text-6xl text-blue-500 mb-4"><i class="fas fa-house-user"></i></div>
+                    <h2 class="text-3xl font-bold text-gray-800">Missão: Equilíbrio Familiar</h2>
+                    <p class="text-gray-600 max-w-lg mx-auto text-lg">
+                        Vocês são uma família com um rendimento de <b>${formatMoney(gameState.income)}</b>. 
+                        O objetivo é gerir o orçamento, lidar com imprevistos e terminar o mês "no verde".
+                    </p>
+                    <div class="bg-white p-6 rounded-lg shadow-md max-w-md mx-auto text-left">
+                        <h3 class="font-bold mb-2 text-blue-800">Objetivos:</h3>
+                        <ul class="list-disc pl-5 space-y-2 text-gray-700">
+                            <li>Analisar despesas fixas e variáveis.</li>
+                            <li>Enfrentar um cenário de crise aleatório.</li>
+                            <li>Cortar no supérfluo para salvar o orçamento.</li>
+                        </ul>
+                    </div>
+                    <button onclick="startGame()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg transform transition hover:scale-105">
+                        Começar Desafio <i class="fas fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        // TELA 2: ANÁLISE DO ORÇAMENTO
+        function renderBudgetAnalysis() {
+            gameState.currentExpenses = deepCopy(gameState.originalExpenses);
+            const totalExp = calculateTotalExpenses(gameState.currentExpenses);
+            const balance = gameState.income - totalExp;
+
+            let html = `
+                <div class="slide-in">
+                    <h2 class="text-2xl font-bold mb-4 text-center">Bloco 1: O Orçamento Base</h2>
+                    <p class="text-center text-gray-600 mb-6">Este é o vosso cenário normal. Analisem para onde vai o dinheiro.</p>
+
+                    <div class="grid md:grid-cols-2 gap-6">
+                        <!-- Coluna Rendimentos -->
+                        <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+                            <h3 class="font-bold text-green-800 mb-2">💰 Entradas</h3>
+                            <div class="flex justify-between items-center text-lg">
+                                <span>Rendimento Líquido:</span>
+                                <span class="font-bold">${formatMoney(gameState.income)}</span>
+                            </div>
+                        </div>
+
+                        <!-- Coluna Saldo -->
+                        <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                            <h3 class="font-bold text-blue-800 mb-2">📊 Saldo Atual</h3>
+                            <div class="flex justify-between items-center text-lg">
+                                <span>(Rendimentos - Despesas):</span>
+                                <span class="font-bold ${balance >= 0 ? 'text-green-600' : 'text-red-600'}">${formatMoney(balance)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 bg-white rounded-lg shadow overflow-hidden">
+                        <table class="min-w-full">
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="py-3 px-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                                    <th class="py-3 px-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
+                                    <th class="py-3 px-4 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                ${gameState.currentExpenses.map(exp => `
+                                    <tr>
+                                        <td class="py-3 px-4 flex items-center">
+                                            <i class="fas ${exp.icon} w-6 text-gray-400"></i>
+                                            <span class="ml-2">${exp.name}</span>
+                                        </td>
+                                        <td class="py-3 px-4">
+                                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
+                                                ${exp.type === 'fixa' ? 'bg-red-100 text-red-800' : 
+                                                  exp.type === 'poupanca' ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800'}">
+                                                ${exp.type.toUpperCase()}
+                                            </span>
+                                        </td>
+                                        <td class="py-3 px-4 text-right font-medium text-gray-900">${formatMoney(exp.value)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-8 text-center">
+                        <p class="mb-4 text-sm text-gray-500 italic">Tudo parece equilibrado... por enquanto.</p>
+                        <button onclick="triggerChallenge()" class="bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-lg shadow-md animate-bounce">
+                            Avançar para o Imprevisto <i class="fas fa-exclamation-triangle ml-2"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            app.innerHTML = html;
+        }
+
+        // TELA 3: O DESAFIO
+        function renderChallengeReveal() {
+            // Selecionar desafio aleatório se ainda não foi selecionado
+            if (!gameState.activeChallenge) {
+                const randIndex = Math.floor(Math.random() * gameState.challenges.length);
+                gameState.activeChallenge = gameState.challenges[randIndex];
+                
+                // Aplicar impacto
+                const impactMsg = gameState.activeChallenge.apply(gameState.currentExpenses, gameState);
+                gameState.activeChallenge.impactMsg = impactMsg;
+            }
+
+            app.innerHTML = `
+                <div class="flex flex-col items-center justify-center min-h-[50vh] slide-in">
+                    <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-8 rounded shadow-lg max-w-2xl w-full shake">
+                        <div class="flex items-center mb-4">
+                            <i class="fas ${gameState.activeChallenge.icon} text-4xl mr-4"></i>
+                            <h2 class="text-3xl font-bold">ALERTA: ${gameState.activeChallenge.title}</h2>
+                        </div>
+                        <p class="text-xl mb-4">${gameState.activeChallenge.desc}</p>
+                        <p class="font-bold bg-white/50 p-2 rounded">Impacto: ${gameState.activeChallenge.impactMsg}</p>
+                    </div>
+                    
+                    <p class="mt-8 text-lg text-gray-600">O vosso orçamento acabou de sofrer um golpe. É hora de agir.</p>
+                    
+                    <button onclick="startAdjustment()" class="mt-6 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full text-lg shadow-lg">
+                        Reajustar Orçamento <i class="fas fa-tools ml-2"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        // TELA 4: AJUSTE (O Jogo Principal)
+        function renderAdjustment() {
+            updateAdjustmentView();
+        }
+
+        function updateAdjustmentView() {
+            const totalExp = calculateTotalExpenses(gameState.currentExpenses);
+            const currentBalance = gameState.income - totalExp;
+            const isPositive = currentBalance >= 0;
+
+            // Separar despesas editáveis e não editáveis
+            const editableExpenses = gameState.currentExpenses.filter(e => !e.locked || e.type === 'poupanca');
+            const fixedExpenses = gameState.currentExpenses.filter(e => e.locked && e.type !== 'poupanca');
+            const fixedTotal = calculateTotalExpenses(fixedExpenses);
+
+            let html = `
+                <div class="slide-in pb-20">
+                    <div class="sticky top-0 bg-white/95 backdrop-blur z-10 py-4 border-b mb-6 shadow-sm">
+                        <div class="flex justify-between items-end">
+                            <div>
+                                <h2 class="text-xl font-bold text-gray-800">Bloco 2: Reajuste</h2>
+                                <p class="text-xs text-gray-500">Mexam nos valores para equilibrar as contas.</p>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-xs text-gray-500">Saldo Necessário</div>
+                                <div class="text-3xl font-bold ${isPositive ? 'text-green-600' : 'text-red-600'} transition-colors duration-500">
+                                    ${formatMoney(currentBalance)}
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Barra de progresso do saldo -->
+                        <div class="w-full bg-gray-200 rounded-full h-2.5 mt-2">
+                            <div class="h-2.5 rounded-full ${isPositive ? 'bg-green-600' : 'bg-red-600'}" style="width: ${Math.min(100, Math.max(0, (gameState.income - totalExp + 1000)/20))}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-6 md:grid-cols-2">
+                        <!-- Despesas Intocáveis -->
+                        <div class="bg-gray-100 p-4 rounded-lg opacity-75">
+                            <h3 class="font-bold text-gray-700 mb-3 border-b pb-2"><i class="fas fa-lock mr-2"></i>Despesas Fixas (Não dá para cortar)</h3>
+                            <div class="space-y-3">
+                                ${fixedExpenses.map(exp => `
+                                    <div class="flex justify-between text-sm text-gray-600">
+                                        <span><i class="fas ${exp.icon} mr-2"></i>${exp.name}</span>
+                                        <span class="font-medium">${formatMoney(exp.value)}</span>
+                                    </div>
+                                `).join('')}
+                                <div class="flex justify-between font-bold text-gray-800 pt-2 border-t border-gray-300">
+                                    <span>Total Fixo</span>
+                                    <span>${formatMoney(fixedTotal)}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Despesas Variáveis (Editáveis) -->
+                        <div class="bg-white p-4 rounded-lg shadow-md border border-blue-100">
+                            <h3 class="font-bold text-blue-700 mb-3 border-b pb-2"><i class="fas fa-sliders-h mr-2"></i>Onde cortar?</h3>
+                            <div class="space-y-6">
+                                ${editableExpenses.map((exp, index) => {
+                                    // Encontrar o índice original para atualizar o array correto
+                                    const originalIndex = gameState.currentExpenses.findIndex(e => e.id === exp.id);
+                                    
+                                    // Definir máximo: O valor original inflacionado (se for o caso) ou valor original
+                                    // Definir mínimo: 0
+                                    
+                                    return `
+                                    <div>
+                                        <div class="flex justify-between mb-1">
+                                            <label for="exp-${exp.id}" class="text-sm font-medium text-gray-700">
+                                                <i class="fas ${exp.icon} mr-1"></i> ${exp.name}
+                                                ${exp.id === 'savings' ? '<span class="text-xs text-yellow-600 ml-1">(Pode usar-se no imprevisto)</span>' : ''}
+                                            </label>
+                                            <span class="text-sm font-bold text-blue-600">${formatMoney(exp.value)}</span>
+                                        </div>
+                                        <input type="range" id="exp-${exp.id}" 
+                                            min="0" 
+                                            max="${exp.id === 'savings' ? 250 : exp.value * 1.5}" 
+                                            value="${exp.value}" 
+                                            step="5"
+                                            class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                                            oninput="updateExpenseValue(${originalIndex}, this.value)">
+                                    </div>
+                                `}).join('')}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 text-center sticky bottom-4">
+                         <button onclick="submitBudget(${isPositive})" 
+                            class="w-full md:w-auto ${isPositive ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 cursor-not-allowed'} text-white font-bold py-4 px-10 rounded-full shadow-xl transition transform hover:scale-105"
+                            ${!isPositive ? 'disabled' : ''}>
+                            ${isPositive ? 'Finalizar Mês <i class="fas fa-check-circle ml-2"></i>' : 'Saldo Negativo - Continuem a Cortar!'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            app.innerHTML = html;
+        }
+
+        // TELA 5: RESULTADO E REFLEXÃO
+        function renderResult() {
+            const finalTotal = calculateTotalExpenses(gameState.currentExpenses);
+            const finalBalance = gameState.income - finalTotal;
+            
+            // Encontrar o maior corte
+            let maxCutItem = { name: 'Nenhum', amount: 0 };
+            
+            gameState.currentExpenses.forEach(curr => {
+                const orig = gameState.originalExpenses.find(o => o.id === curr.id);
+                if(orig && curr.type === 'variavel') {
+                     // Nota: logica simplificada, pois no desafio A o valor base aumentou.
+                     // Vamos comparar com o valor que a despesa tinha ANTES do utilizador mexer nela na fase 3
+                     // Mas para simplificar a didática: Mostramos o que sobrou.
+                }
+            });
+
+            const savings = gameState.currentExpenses.find(e => e.id === 'savings').value;
+            const savingsUsed = 250 - savings;
+
+            app.innerHTML = `
+                <div class="slide-in text-center py-8">
+                    <div class="inline-block p-4 rounded-full bg-green-100 text-green-600 text-5xl mb-4">
+                        <i class="fas fa-flag-checkered"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold text-gray-800 mb-2">Mês Concluído!</h2>
+                    <p class="text-xl text-gray-600 mb-8">Conseguiram sobreviver ao desafio <strong>"${gameState.activeChallenge.title}"</strong>.</p>
+
+                    <div class="bg-white p-6 rounded-lg shadow-lg text-left max-w-2xl mx-auto border-t-4 border-green-500">
+                        <h3 class="font-bold text-lg mb-4 text-gray-800 border-b pb-2">Resumo da Família</h3>
+                        
+                        <div class="grid grid-cols-2 gap-4 mb-4">
+                            <div>
+                                <p class="text-sm text-gray-500">Saldo Final</p>
+                                <p class="text-2xl font-bold text-green-600">${formatMoney(finalBalance)}</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">Poupança Restante</p>
+                                <p class="text-2xl font-bold ${savings < 50 ? 'text-red-500' : 'text-blue-600'}">${formatMoney(savings)}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-gray-50 p-4 rounded text-sm text-gray-700 space-y-2">
+                            <p><i class="fas fa-info-circle mr-2 text-blue-500"></i>
+                                ${savingsUsed > 0 
+                                ? `Vocês usaram <b>${formatMoney(savingsUsed)}</b> das poupanças para cobrir o buraco.` 
+                                : `Parabéns! Não precisaram de mexer nas poupanças.`}
+                            </p>
+                            <p><i class="fas fa-cut mr-2 text-red-500"></i>
+                                Lembrem-se: O dinheiro cortado em "Lazer" ou "Alimentação" afeta a qualidade de vida, mas garantiu a estabilidade financeira.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-8">
+                        <h3 class="font-bold text-gray-700 mb-4">Reflexão para a Turma:</h3>
+                        <div class="flex flex-wrap justify-center gap-4">
+                            <div class="bg-blue-100 text-blue-800 px-4 py-2 rounded-lg text-sm max-w-xs">
+                                "Qual foi o corte mais difícil de fazer?"
+                            </div>
+                            <div class="bg-blue-100 text-blue-800 px-4 py-2 rounded-lg text-sm max-w-xs">
+                                "Porque é que a poupança foi importante?"
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="location.reload()" class="mt-10 bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-8 rounded-full">
+                        <i class="fas fa-redo mr-2"></i> Jogar Novamente
+                    </button>
+                </div>
+            `;
+        }
+
+        // --- HANDLERS DE EVENTOS ---
+
+        function startGame() {
+            gameState.step = 1;
+            render();
+        }
+
+        function triggerChallenge() {
+            gameState.step = 2;
+            render();
+        }
+
+        function startAdjustment() {
+            gameState.step = 3;
+            render();
+        }
+
+        function updateExpenseValue(index, newValue) {
+            gameState.currentExpenses[index].value = parseFloat(newValue);
+            updateAdjustmentView(); // Re-renderizar apenas para atualizar totais e cores, input mantém foco idealmente
+            // Nota: Num framework reativo (React/Vue) isto seria automático. 
+            // Aqui, o re-render total perde o foco do slider. Vamos corrigir atualizando o DOM diretamente para melhor UX.
+            document.getElementById(`exp-${gameState.currentExpenses[index].id}`).focus();
+        }
+
+        // Sobrescrever a função updateAdjustmentView para não perder o foco ao arrastar?
+        // Simplificação: Vamos manter o re-render, mas como exercício, aqui fica a versão simples
+        // A função updateExpenseValue chama updateAdjustmentView que redesenha tudo. 
+        // Para uma UX perfeita em Vanilla JS, deveríamos atualizar apenas os nós de texto dos totais.
+        // Mas para este nível de complexidade, o re-render rápido funciona bem na maioria dos browsers modernos.
+
+        function submitBudget(isPositive) {
+            if(isPositive) {
+                gameState.step = 4;
+                render();
+            } else {
+                alert("O orçamento ainda está negativo! Têm de cortar mais despesas.");
+            }
+        }
+
+        // Iniciar app
+        render();
+
+    </script>
+</body>
+</html>

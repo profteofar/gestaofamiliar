@@ -1,0 +1,562 @@
+
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafio: Gestão do Orçamento Familiar v2</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ícones -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Fonte -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .slide-in { animation: slideIn 0.5s ease-out forwards; }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Slider Personalizado */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #2563EB;
+            cursor: pointer;
+            margin-top: -10px; 
+            box-shadow: 0 0 4px rgba(0,0,0,0.3);
+            border: 2px solid white;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #E2E8F0;
+            border-radius: 3px;
+        }
+        .emoji-feedback {
+            font-size: 1.5rem;
+            animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto">
+            <div class="flex justify-between items-center mb-2">
+                <h1 class="text-lg font-bold"><i class="fas fa-wallet mr-2 text-blue-400"></i>Simulador Financeiro</h1>
+                <div class="text-xs bg-slate-700 px-3 py-1 rounded-full text-slate-300">
+                    v2.0: Módulo Bem-Estar
+                </div>
+            </div>
+            
+            <!-- BARRA DE BEM-ESTAR (NOVO) -->
+            <div id="wellness-container" class="hidden">
+                <div class="flex justify-between text-xs mb-1">
+                    <span id="wellness-label">Bem-Estar da Família</span>
+                    <span id="wellness-value" class="font-bold">100%</span>
+                </div>
+                <div class="w-full bg-slate-700 rounded-full h-4 overflow-hidden border border-slate-600">
+                    <div id="wellness-bar" class="h-full transition-all duration-500 flex items-center justify-end pr-2 text-[10px] font-bold text-white shadow-inner" style="width: 100%; background: linear-gradient(90deg, #ef4444 0%, #eab308 50%, #22c55e 100%);">
+                        <i class="fas fa-smile"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main id="app" class="flex-grow p-4 max-w-4xl mx-auto w-full">
+        <!-- Conteúdo Injetado via JS -->
+    </main>
+
+    <script>
+        // --- DADOS E LÓGICA ---
+        
+        // Níveis de descrição para enriquecer a experiência (NOVO)
+        const descLevels = {
+            food: [
+                { pct: 0.2, text: "🍜 Apenas massa e arroz (Risco de Saúde!)" },
+                { pct: 0.5, text: "🥫 Marcas brancas e enlatados." },
+                { pct: 0.8, text: "🍎 Dieta equilibrada com alguns cortes." },
+                { pct: 1.0, text: "🥗 Alimentação completa e saudável." }
+            ],
+            leisure: [
+                { pct: 0.1, text: "🏠 Ficar em casa a olhar para a parede." },
+                { pct: 0.4, text: "📺 Apenas TV e passeios a pé." },
+                { pct: 0.7, text: "🍕 Uma pizza ou cinema ocasional." },
+                { pct: 1.0, text: "🎟️ Cinema, jantares e hobbies ativos." }
+            ],
+            transport: [
+                { pct: 0.3, text: "🚶 Tudo a pé (Cansativo!)." },
+                { pct: 0.7, text: "🚌 Apenas passes sociais." },
+                { pct: 1.0, text: "🚗 Carro e transporte confortável." }
+            ],
+            clothes: [
+                { pct: 0.2, text: "🧵 Roupa remendada." },
+                { pct: 0.6, text: "👕 Apenas o essencial em saldos." },
+                { pct: 1.0, text: "👗 Roupa nova quando necessária." }
+            ],
+            default: [
+                { pct: 0.0, text: "Corte Total." },
+                { pct: 0.5, text: "Corte Parcial." },
+                { pct: 1.0, text: "Valor Normal." }
+            ]
+        };
+
+        const gameState = {
+            step: 0,
+            income: 2500,
+            wellness: 100,
+            originalExpenses: [
+                // Adicionado 'weight' para definir impacto no bem-estar
+                { id: 'rent', name: 'Habitação', value: 850, type: 'fixa', icon: 'fa-home', locked: true },
+                { id: 'utils', name: 'Contas (Luz/Água)', value: 200, type: 'fixa', icon: 'fa-bolt', locked: true },
+                { id: 'school', name: 'Educação', value: 80, type: 'fixa', icon: 'fa-graduation-cap', locked: true },
+                { id: 'insurance', name: 'Seguros', value: 70, type: 'fixa', icon: 'fa-shield-alt', locked: true },
+                
+                // Variáveis com impacto no bem-estar
+                { id: 'food', name: 'Alimentação', value: 450, type: 'variavel', icon: 'fa-shopping-cart', locked: false, weight: 40, descType: 'food' },
+                { id: 'transport', name: 'Transporte', value: 150, type: 'variavel', icon: 'fa-bus', locked: false, weight: 15, descType: 'transport' },
+                { id: 'leisure', name: 'Lazer', value: 120, type: 'variavel', icon: 'fa-film', locked: false, weight: 25, descType: 'leisure' },
+                { id: 'clothes', name: 'Vestuário/Outros', value: 100, type: 'variavel', icon: 'fa-tshirt', locked: false, weight: 10, descType: 'clothes' },
+                
+                { id: 'savings', name: 'Poupança', value: 250, type: 'poupanca', icon: 'fa-piggy-bank', locked: false, weight: 0 } 
+            ],
+            currentExpenses: [],
+            activeChallenge: null,
+            challenges: [
+                {
+                    id: 'A',
+                    title: 'Inflação Galopante',
+                    desc: 'Os preços no supermercado e bombas de gasolina subiram 20%.',
+                    apply: (data) => {
+                        const food = data.find(e => e.id === 'food');
+                        const transport = data.find(e => e.id === 'transport');
+                        // Aumentamos o valor necessário (target) para manter o mesmo nível de vida
+                        food.targetValue = food.value * 1.2; 
+                        transport.targetValue = transport.value * 1.2;
+                        
+                        // Atualizamos o valor atual para refletir o custo, mas o utilizador pode baixar
+                        food.value = food.value * 1.2;
+                        transport.value = transport.value * 1.2;
+                        return "Alimentação e Transporte custam mais 20%.";
+                    }
+                },
+                {
+                    id: 'B',
+                    title: 'Urgência Dentária',
+                    desc: 'Tratamento dentário urgente não comparticipado.',
+                    apply: (data) => {
+                        data.push({ 
+                            id: 'medical', name: 'Dentista', value: 400, type: 'fixa', icon: 'fa-tooth', locked: true 
+                        });
+                        return "Nova despesa fixa de 400€.";
+                    }
+                },
+                {
+                    id: 'C',
+                    title: 'Corte de Horas',
+                    desc: 'Redução temporária de horário no trabalho.',
+                    apply: (data, state) => {
+                        state.income -= 400;
+                        return "Rendimento familiar caiu 400€.";
+                    }
+                }
+            ]
+        };
+
+        // --- FUNÇÕES AUXILIARES ---
+        function formatMoney(val) {
+            return val.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+        }
+
+        function deepCopy(obj) {
+            return JSON.parse(JSON.stringify(obj));
+        }
+
+        function getFeedbackText(type, current, max) {
+            const pct = current / max;
+            const levels = descLevels[type] || descLevels.default;
+            // Encontrar o nível adequado
+            for (let level of levels) {
+                if (pct <= level.pct) return level.text;
+            }
+            return levels[levels.length - 1].text;
+        }
+
+        // --- CÁLCULO DE BEM-ESTAR (CORE DO JOGO) ---
+        function calculateWellness() {
+            let totalDeduction = 0;
+            const maxPossibleWeight = 100; // Normalizado
+
+            gameState.currentExpenses.forEach(exp => {
+                if (!exp.locked && exp.weight > 0) {
+                    // Valor base para comparação (se houve inflação, usa o targetValue, senão o original)
+                    const originalExp = gameState.originalExpenses.find(e => e.id === exp.id);
+                    const target = exp.targetValue || originalExp.value;
+                    
+                    const ratio = exp.value / target;
+                    
+                    // Se o ratio for menor que 1, deduzimos bem-estar
+                    if (ratio < 1) {
+                        const loss = (1 - ratio) * exp.weight;
+                        totalDeduction += loss;
+                    }
+                }
+            });
+
+            // Arredondar e garantir limites 0-100
+            let wellness = Math.round(100 - totalDeduction);
+            wellness = Math.max(0, Math.min(100, wellness));
+            
+            gameState.wellness = wellness;
+            updateWellnessUI();
+            return wellness;
+        }
+
+        function updateWellnessUI() {
+            const bar = document.getElementById('wellness-bar');
+            const val = document.getElementById('wellness-value');
+            const container = document.getElementById('wellness-container');
+            
+            if(!bar || !val) return;
+
+            // Mostrar barra apenas nas fases relevantes
+            if (gameState.step >= 1) {
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+            }
+
+            val.innerText = gameState.wellness + '%';
+            bar.style.width = gameState.wellness + '%';
+
+            // Cores dinâmicas e ícones
+            let icon = 'fa-smile';
+            if (gameState.wellness > 75) {
+                // Manter gradiente original
+            } else if (gameState.wellness > 50) {
+                bar.style.background = 'linear-gradient(90deg, #ef4444 0%, #eab308 100%)';
+                icon = 'fa-meh';
+            } else {
+                bar.style.background = '#ef4444'; // Vermelho sólido
+                icon = 'fa-frown';
+            }
+            
+            bar.innerHTML = `<i class="fas ${icon} text-lg drop-shadow-md"></i>`;
+            
+            // Animação de shake se estiver crítico
+            if (gameState.wellness < 30) {
+                container.classList.add('animate-pulse');
+            } else {
+                container.classList.remove('animate-pulse');
+            }
+        }
+
+        // --- RENDERIZAÇÃO ---
+        const app = document.getElementById('app');
+
+        function render() {
+            app.innerHTML = '';
+            updateWellnessUI();
+            
+            if (gameState.step === 0) renderIntro();
+            else if (gameState.step === 1) renderBudgetAnalysis();
+            else if (gameState.step === 2) renderChallengeReveal();
+            else if (gameState.step === 3) renderAdjustment();
+            else if (gameState.step === 4) renderResult();
+        }
+
+        function renderIntro() {
+            app.innerHTML = `
+                <div class="text-center slide-in py-10">
+                    <div class="inline-block p-6 rounded-full bg-blue-100 text-blue-600 mb-6 text-5xl shadow-sm">
+                        <i class="fas fa-users-cog"></i>
+                    </div>
+                    <h2 class="text-4xl font-bold text-slate-800 mb-4">Gestão Familiar 2.0</h2>
+                    <p class="text-lg text-slate-600 max-w-lg mx-auto mb-8">
+                        Gerir dinheiro não é apenas números. É gerir a qualidade de vida.
+                        <br><br>
+                        O vosso objetivo: <br>
+                        1. Manter o saldo positivo 💰<br>
+                        2. Não deixar a família infeliz (Bem-Estar > 50%) ❤️
+                    </p>
+                    <button onclick="startGame()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-10 rounded-xl text-xl shadow-lg transition transform hover:scale-105">
+                        Iniciar Simulação
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderBudgetAnalysis() {
+            gameState.currentExpenses = deepCopy(gameState.originalExpenses);
+            // Reset wellness
+            calculateWellness(); 
+            
+            const total = gameState.currentExpenses.reduce((a, b) => a + b.value, 0);
+            const balance = gameState.income - total;
+
+            app.innerHTML = `
+                <div class="slide-in">
+                    <h2 class="text-2xl font-bold mb-2">Análise Inicial</h2>
+                    <p class="text-slate-500 mb-6">Orçamento base em cenário ideal.</p>
+
+                    <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-slate-200">
+                        <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
+                            <span class="font-bold text-slate-700">Rendimento</span>
+                            <span class="font-bold text-green-600">${formatMoney(gameState.income)}</span>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            ${gameState.currentExpenses.map(exp => `
+                                <div class="p-4 flex items-center justify-between hover:bg-slate-50">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center">
+                                            <i class="fas ${exp.icon}"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-medium text-slate-800">${exp.name}</p>
+                                            <p class="text-xs text-slate-400 capitalize">${exp.type}</p>
+                                        </div>
+                                    </div>
+                                    <span class="font-semibold text-slate-700">${formatMoney(exp.value)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="p-4 bg-slate-50 border-t flex justify-between items-center">
+                            <span class="font-bold text-slate-700">Saldo Mensal</span>
+                            <span class="font-bold ${balance >= 0 ? 'text-green-600' : 'text-red-500'}">${formatMoney(balance)}</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 text-center">
+                        <button onclick="triggerChallenge()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-8 rounded-lg shadow-md transition-colors animate-bounce">
+                            Girar Roda do "Azar" <i class="fas fa-dice ml-2"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderChallengeReveal() {
+            if (!gameState.activeChallenge) {
+                const rand = Math.floor(Math.random() * gameState.challenges.length);
+                gameState.activeChallenge = gameState.challenges[rand];
+                gameState.activeChallenge.impactMsg = gameState.activeChallenge.apply(gameState.currentExpenses, gameState);
+                // Recalcular wellnes inicial pós-choque (se afetar preços)
+                calculateWellness();
+            }
+
+            app.innerHTML = `
+                <div class="min-h-[60vh] flex flex-col items-center justify-center slide-in p-4">
+                    <div class="bg-white border-2 border-red-100 rounded-2xl shadow-xl p-8 max-w-lg w-full text-center relative overflow-hidden">
+                        <div class="absolute top-0 left-0 w-full h-2 bg-red-500"></div>
+                        <div class="text-6xl text-red-500 mb-6 shake">
+                            <i class="fas fa-exclamation-circle"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold text-slate-800 mb-2">${gameState.activeChallenge.title}</h2>
+                        <p class="text-slate-600 mb-6 text-lg">${gameState.activeChallenge.desc}</p>
+                        <div class="bg-red-50 text-red-800 p-4 rounded-lg font-medium mb-6">
+                            Impacto: ${gameState.activeChallenge.impactMsg}
+                        </div>
+                        <button onclick="startAdjustment()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-4 rounded-xl shadow-lg transition-transform hover:scale-[1.02]">
+                            Tentar Resolver
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdjustment() {
+            // A lógica de renderização foi movida para updateAdjustmentView para ser reutilizável
+            // Criamos o container base
+            app.innerHTML = '<div id="adjustment-container"></div>';
+            updateAdjustmentView();
+        }
+
+        function updateAdjustmentView() {
+            const container = document.getElementById('adjustment-container');
+            if (!container) return; // Segurança
+
+            const totalExp = gameState.currentExpenses.reduce((a, b) => a + b.value, 0);
+            const balance = gameState.income - totalExp;
+            const isPositive = balance >= 0;
+            const wellness = calculateWellness(); // Recalcula e atualiza UI
+            const isWellnessOk = wellness >= 50;
+
+            const editable = gameState.currentExpenses.filter(e => !e.locked || e.type === 'poupanca');
+            const fixed = gameState.currentExpenses.filter(e => e.locked && e.type !== 'poupanca');
+
+            let html = `
+                <div class="pb-24">
+                    <!-- Status Fixo -->
+                    <div class="sticky top-14 bg-white/90 backdrop-blur-sm z-40 py-3 border-b mb-6 shadow-sm -mx-4 px-4 flex justify-between items-center">
+                        <div>
+                            <p class="text-xs text-slate-500 uppercase font-bold tracking-wider">Saldo Final</p>
+                            <p class="text-2xl font-bold ${isPositive ? 'text-green-600' : 'text-red-500'}">${formatMoney(balance)}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xs text-slate-500 uppercase font-bold tracking-wider">Bem-Estar</p>
+                            <p class="text-xl font-bold ${isWellnessOk ? 'text-blue-600' : 'text-red-500'}">${wellness}%</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-8">
+                        <!-- Despesas Variáveis -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                            <h3 class="font-bold text-slate-800 mb-6 flex items-center">
+                                <i class="fas fa-sliders-h mr-2 text-blue-500"></i> Ajustes Necessários
+                            </h3>
+                            <div class="space-y-8">
+                                ${editable.map((exp) => {
+                                    const idx = gameState.currentExpenses.findIndex(e => e.id === exp.id);
+                                    // Target value handles inflation logic
+                                    const maxVal = exp.targetValue ? exp.targetValue : (gameState.originalExpenses.find(o => o.id === exp.id).value);
+                                    const feedback = getFeedbackText(exp.descType, exp.value, maxVal);
+                                    
+                                    return `
+                                    <div class="relative">
+                                        <div class="flex justify-between mb-2 items-end">
+                                            <label class="font-semibold text-slate-700 flex items-center gap-2">
+                                                <i class="fas ${exp.icon} text-slate-400"></i> ${exp.name}
+                                            </label>
+                                            <span class="font-mono font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded text-sm">${formatMoney(exp.value)}</span>
+                                        </div>
+                                        
+                                        <input type="range" 
+                                            min="0" 
+                                            max="${exp.id === 'savings' ? 250 : maxVal * 1.1}" 
+                                            value="${exp.value}" 
+                                            step="5"
+                                            class="w-full mb-2 accent-blue-600"
+                                            oninput="handleInput(${idx}, this.value)">
+                                            
+                                        <div class="text-xs font-medium ${exp.value < maxVal * 0.5 ? 'text-red-500' : 'text-slate-500'} h-5 transition-colors">
+                                            ${feedback}
+                                        </div>
+                                    </div>
+                                `}).join('')}
+                            </div>
+                        </div>
+
+                        <!-- Despesas Fixas -->
+                        <div class="bg-slate-100 rounded-xl p-6 opacity-75 grayscale-[50%]">
+                            <h3 class="font-bold text-slate-600 mb-4 flex items-center">
+                                <i class="fas fa-lock mr-2"></i> Fixas (Não dá para mexer)
+                            </h3>
+                            <div class="space-y-2 text-sm">
+                                ${fixed.map(exp => `
+                                    <div class="flex justify-between text-slate-600">
+                                        <span>${exp.name}</span>
+                                        <span class="font-medium">${formatMoney(exp.value)}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botão Final -->
+                    <div class="fixed bottom-0 left-0 w-full bg-white border-t p-4 flex justify-center z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+                        <button onclick="checkWin(${isPositive}, ${isWellnessOk})" 
+                            class="w-full max-w-md ${isPositive && isWellnessOk ? 'bg-green-600 hover:bg-green-700' : 'bg-slate-300'} text-white font-bold py-3 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:cursor-not-allowed">
+                            ${isPositive && isWellnessOk 
+                                ? 'Finalizar Mês <i class="fas fa-check"></i>' 
+                                : !isPositive 
+                                    ? 'Saldo Negativo!' 
+                                    : 'Família Infeliz!'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            container.innerHTML = html;
+        }
+
+        function handleInput(index, val) {
+            gameState.currentExpenses[index].value = parseFloat(val);
+            // Atualiza lógica (Bem-Estar e Saldo)
+            calculateWellness();
+            
+            // Re-renderiza APENAS os textos e cores, não os inputs para não perder foco
+            // Truque: Re-renderizar o HTML todo perde o foco. Vamos atualizar o DOM diretamente onde possível.
+            // Para simplicidade deste ficheiro único, vamos fazer updateAdjustmentView(). 
+            // Para evitar perder foco, o updateAdjustmentView teria de ser muito complexo (diffing).
+            // Solução prática para protótipo: Re-render e focar no elemento de novo.
+            
+            updateAdjustmentView();
+            const input = document.querySelectorAll('input[type=range]')[gameState.currentExpenses.filter(e => !e.locked || e.type === 'poupanca').findIndex(e => e === gameState.currentExpenses[index])];
+            if(input) {
+                input.focus();
+            }
+        }
+
+        function checkWin(isPos, isWell) {
+            if (isPos && isWell) {
+                gameState.step = 4;
+                render();
+            } else if (!isPos) {
+                alert("Atenção: O saldo ainda é negativo. Tens dívidas!");
+            } else {
+                alert("Cuidado: Cortaste demasiado na qualidade de vida. A família está em sofrimento. Tenta equilibrar melhor.");
+            }
+        }
+
+        function renderResult() {
+            const savings = gameState.currentExpenses.find(e => e.id === 'savings').value;
+            app.innerHTML = `
+                <div class="text-center slide-in pt-10 px-4">
+                    <div class="inline-block p-6 rounded-full bg-green-100 text-green-600 text-6xl mb-6 shadow-lg rotate-12">
+                        <i class="fas fa-trophy"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold text-slate-800 mb-2">Excelente Gestão!</h2>
+                    <p class="text-slate-600 mb-8">Conseguiste equilibrar as contas sem sacrificar a família.</p>
+
+                    <div class="grid grid-cols-2 gap-4 max-w-md mx-auto mb-8">
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+                            <p class="text-xs text-slate-400 uppercase font-bold">Bem-Estar Final</p>
+                            <p class="text-3xl font-bold text-blue-600">${gameState.wellness}%</p>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+                            <p class="text-xs text-slate-400 uppercase font-bold">Poupança Mantida</p>
+                            <p class="text-3xl font-bold text-green-600">${formatMoney(savings)}</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-blue-50 p-6 rounded-xl text-left max-w-lg mx-auto mb-8">
+                        <h4 class="font-bold text-blue-800 mb-2"><i class="fas fa-lightbulb mr-2"></i>Lição do Dia:</h4>
+                        <p class="text-blue-700 text-sm leading-relaxed">
+                            Muitas vezes, a solução financeira mais rápida (cortar tudo) não é viável na vida real.
+                            Um bom gestor financeiro sabe priorizar o que realmente importa para a felicidade, cortando no supérfluo.
+                        </p>
+                    </div>
+
+                    <button onclick="location.reload()" class="bg-slate-800 text-white font-bold py-3 px-8 rounded-full hover:bg-slate-700 transition">
+                        Jogar Novamente
+                    </button>
+                </div>
+            `;
+        }
+
+        function startGame() { gameState.step = 1; render(); }
+        function triggerChallenge() { gameState.step = 2; render(); }
+        function startAdjustment() { gameState.step = 3; render(); }
+
+        // Init
+        render();
+
+    </script>
+</body>
+</html>
